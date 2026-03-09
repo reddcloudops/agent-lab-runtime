@@ -55,9 +55,21 @@ cd /opt/agent-lab/services
 git clone https://github.com/reddcloudops/agent-lab-runtime.git jarvis
 cd jarvis
 
-# Add config to /opt/agent-lab/config/.env
-sudo nano /opt/agent-lab/config/.env
-# Add:
+# Store secrets in SSM Parameter Store (recommended)
+aws ssm put-parameter \
+  --name "/agent-lab/anthropic-api-key" \
+  --value "your-anthropic-key" \
+  --type "SecureString" \
+  --region us-east-1
+
+aws ssm put-parameter \
+  --name "/agent-lab/telegram-bot-token" \
+  --value "your-telegram-bot-token" \
+  --type "SecureString" \
+  --region us-east-1
+
+# Or add to /opt/agent-lab/config/.env (not recommended):
+# sudo nano /opt/agent-lab/config/.env
 # ANTHROPIC_API_KEY=your-key
 # TELEGRAM_BOT_TOKEN=your-bot-token
 # TELEGRAM_ENABLED=true
@@ -147,6 +159,29 @@ curl http://localhost:8000/api/memory
 ```
 
 ## Environment Variables
+
+Secrets can be stored in **AWS SSM Parameter Store** (recommended) or in `.env` file.
+
+### SSM Parameter Store (Recommended)
+
+```bash
+# Store secrets in SSM
+aws ssm put-parameter \
+  --name "/agent-lab/anthropic-api-key" \
+  --value "your-key" \
+  --type "SecureString" \
+  --region us-east-1
+
+aws ssm put-parameter \
+  --name "/agent-lab/telegram-bot-token" \
+  --value "your-token" \
+  --type "SecureString" \
+  --region us-east-1
+```
+
+See [SECRETS.md](SECRETS.md) for complete guide.
+
+### .env File (Alternative)
 
 ```bash
 # Required
