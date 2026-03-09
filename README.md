@@ -1,138 +1,283 @@
-# Agent Lab Runtime
+# Jarvis - Personal AI Agent
 
-Minimal Dockerized Python service for running AI agents on agent-lab infrastructure.
+Jarvis is your personal AI assistant accessible via **Telegram** and web UI. It helps with planning, architecture decisions, and system coordination while maintaining persistent memory across conversations.
 
 ## Features
 
-- FastAPI web service with `/health` and `/chat` endpoints
-- Markdown-based memory storage in `/opt/agent-lab/memory`
-- Structured logging to `/opt/agent-lab/logs`
-- Environment config from `/opt/agent-lab/config/.env`
-- Docker Compose deployment
-- Production-ready with health checks
+- **Telegram bot** - Primary interface for phone and desktop
+- **Web UI** - Optional admin/debug interface
+- **Structured markdown memory** for persistent context
+- **Session logging** with daily conversation files
+- **Provider abstraction** for easy model switching (Anthropic, OpenAI, etc.)
+- **Docker Compose deployment** on EC2
 
-## Project Structure
+## Quick Start
 
-```
-agent-lab-runtime/
-├── app/
-│   ├── main.py       # FastAPI application
-│   ├── config.py     # Configuration management
-│   ├── logger.py     # Logging setup
-│   └── memory.py     # Memory storage
-├── Dockerfile
-├── docker-compose.yml
-├── requirements.txt
-└── README.md
-```
+### 1. Create Telegram Bot
 
-## Local Development
+1. Open Telegram and message [@BotFather](https://t.me/botfather)
+2. Send `/newbot`
+3. Follow prompts to name your bot
+4. Copy the bot token (looks like `123456789:ABCdefGHIjklMNOpqrsTUVwxyz`)
+
+### 2. Local Development
 
 ```bash
 # Install dependencies
 pip install -r requirements.txt
 
 # Create local directories
-mkdir -p memory logs config
-echo "API_KEY=test" > config/.env
+mkdir -p memory/sessions memory/projects memory/summaries logs
 
-# Run locally
-uvicorn app.main:app --reload
+# Create .env file
+cat > .env << EOF
+ANTHROPIC_API_KEY=your-anthropic-key-here
+TELEGRAM_BOT_TOKEN=your-telegram-bot-token-here
+TELEGRAM_ENABLED=true
+MODEL_PROVIDER=anthropic
+MODEL_NAME=claude-3-5-sonnet-20241022
+EOF
+
+# Run Jarvis core (web UI)
+uvicorn jarvis.app:app --reload
+
+# In another terminal, run Telegram bot
+python -m jarvis.telegram_bot
 ```
 
-## Deployment to Agent Lab
+Visit http://localhost:8000 for web UI
 
-1. **Clone to your agent-lab host:**
-```bash
-git clone https://github.com/reddcloudops/agent-lab-runtime.git
-cd agent-lab-runtime
-```
+### 3. Deploy to Agent Lab
 
-2. **Copy docker-compose.yml to agent-lab services:**
 ```bash
-sudo cp docker-compose.yml /opt/agent-lab/services/
-```
-
-3. **Build and start:**
-```bash
+# On your agent-lab EC2 instance
 cd /opt/agent-lab/services
-sudo docker-compose build
-sudo docker-compose up -d
+git clone https://github.com/reddcloudops/agent-lab-runtime.git jarvis
+cd jarvis
+
+# Add config to /opt/agent-lab/config/.env
+sudo nano /opt/agent-lab/config/.env
+# Add:
+# ANTHROPIC_API_KEY=your-key
+# TELEGRAM_BOT_TOKEN=your-bot-token
+# TELEGRAM_ENABLED=true
+
+# Build and start
+docker-compose build
+docker-compose up -d
+
+# Check logs
+docker-compose logs -f jarvis-telegram
 ```
 
-4. **Check status:**
-```bash
-sudo docker-compose ps
-sudo docker-compose logs -f
+### 4. Chat with Jarvis
+
+Open Telegram, find your bot, and send `/start`
+
+## Project Structure
+
+```
+agent-lab-runtime/
+├── jarvis/
+│   ├── app.py                 # FastAPI application
+│   ├── router.py              # API endpoints
+│   ├── chat_service.py        # Shared chat logic
+│   ├── telegram_bot.py        # Telegram adapter
+│   ├── config.py              # Configuration
+│   ├── logger.py              # Logging setup
+│   ├── memory_manager.py      # Memory management
+│   ├── session_manager.py     # Session logging
+│   ├── provider_router.py     # Provider routing
+│   └── providers/
+│       ├── base.py            # Provider interface
+│       ├── anthropic_provider.py
+│       └── openai_provider.py
+├── templates/
+│   └── index.html             # Web UI
+├── static/                    # Static assets
+├── Dockerfile
+├── docker-compose.yml
+├── requirements.txt
+└── README.md
 ```
 
-## API Endpoints
+## Memory Structure
 
-### Health Check
+Jarvis maintains structured memory in `/opt/agent-lab/memory/`:
+
+```
+memory/
+├── sessions/                  # Daily conversation logs
+│   └── YYYY-MM-DD-session.md
+├── projects/                  # Project documentation
+│   └── agent-lab.md
+├── summaries/                 # Session summaries
+├── decisions.md               # Important decisions
+├── next-actions.md            # Action items
+└── inbox.md                   # Temporary notes
+```
+
+## Interfaces
+
+### Telegram (Primary)
+- Direct messages to your bot
+- Works on phone and desktop
+- Persistent conversations
+- `/start` - Start conversation
+- `/help` - Show help
+
+### Web UI (Admin/Debug)
+- http://localhost:8000
+- Chat interface
+- Memory sidebar
+- View decisions, actions, inbox
+
+### API (Programmatic)
 ```bash
+# Health check
 curl http://localhost:8000/health
-```
 
-### Chat
-```bash
-curl -X POST http://localhost:8000/chat \
+# Chat
+curl -X POST http://localhost:8000/api/chat \
   -H "Content-Type: application/json" \
-  -d '{"message": "Hello", "session_id": "user123"}'
-```
+  -d '{"message": "Hello Jarvis"}'
 
-### Get Memory
-```bash
-curl http://localhost:8000/memory/session_user123
-```
-
-### List Memory Keys
-```bash
-curl http://localhost:8000/memory
+# Get memory
+curl http://localhost:8000/api/memory
 ```
 
 ## Environment Variables
 
-Create `/opt/agent-lab/config/.env`:
-
 ```bash
-# API Keys
-API_KEY=your-api-key-here
+# Required
+ANTHROPIC_API_KEY=your-key-here
+TELEGRAM_BOT_TOKEN=your-bot-token-here
 
-# Add your custom config here
+# Telegram Config
+TELEGRAM_ENABLED=true
+TELEGRAM_POLLING=true
+
+# Model Config
+MODEL_PROVIDER=anthropic
+MODEL_NAME=claude-3-5-sonnet-20241022
+AGENT_NAME=Jarvis
+MAX_TOKENS=4096
+TEMPERATURE=0.7
 ```
 
-## Memory Storage
+## Docker Services
 
-Conversations are stored as markdown files in `/opt/agent-lab/memory/`:
-- `session_{session_id}.md` - Chat history per session
-- Automatically backed up to S3 every 6 hours
+### jarvis-core
+- FastAPI web service
+- Port 8000
+- Health checks enabled
+- Web UI and API
 
-## Logs
+### jarvis-telegram
+- Telegram bot
+- Polling mode
+- Shares memory with core
+- Auto-restart
 
-Logs are written to `/opt/agent-lab/logs/`:
-- `agent-{date}.log` - Daily log files
-- Automatically backed up to S3 every 6 hours
+Both services:
+- Mount `/opt/agent-lab/memory`
+- Mount `/opt/agent-lab/logs`
+- Read `/opt/agent-lab/config/.env`
+- Use same configuration
 
-## Customization
+## How It Works
 
-Replace the echo logic in `app/main.py` with your actual agent implementation:
+### Message Flow
+```
+Telegram DM
+    ↓
+telegram_bot adapter
+    ↓
+chat_service (shared)
+    ↓
+Load memory context
+    ↓
+Load session history
+    ↓
+Call LLM provider
+    ↓
+Generate response
+    ↓
+Save to session
+    ↓
+Return to Telegram
+```
 
-```python
-@app.post("/chat", response_model=ChatResponse)
-async def chat(request: ChatRequest):
-    # Your agent logic here
-    response_text = your_agent_function(request.message)
-    
-    # Save to memory
-    memory.append(f"session_{request.session_id}", ...)
-    
-    return ChatResponse(...)
+### Shared Logic
+Both Telegram and web UI use `chat_service.py`:
+- No duplicate business logic
+- Same memory access
+- Same session logging
+- Same provider calls
+
+## Switching Providers
+
+To switch from Anthropic to OpenAI:
+
+1. Update `.env`:
+```bash
+MODEL_PROVIDER=openai
+OPENAI_API_KEY=your-key-here
+```
+
+2. Implement `OpenAIProvider` in `jarvis/providers/openai_provider.py`
+
+3. Restart services:
+```bash
+docker-compose restart
+```
+
+## Troubleshooting
+
+### Check Telegram bot logs
+```bash
+docker-compose logs -f jarvis-telegram
+```
+
+### Check core logs
+```bash
+docker-compose logs -f jarvis-core
+```
+
+### Test Telegram bot token
+```bash
+curl https://api.telegram.org/bot<YOUR_BOT_TOKEN>/getMe
+```
+
+### Restart services
+```bash
+docker-compose restart
+```
+
+### Check memory
+```bash
+ls -la /opt/agent-lab/memory/
 ```
 
 ## Production Notes
 
-- Service runs as non-root user (appuser)
-- Health checks enabled
-- Automatic restart on failure
-- Logs to both file and console
-- Memory persists across container restarts
+- Telegram bot runs 24/7 in polling mode
+- All conversations saved to daily session files
+- Memory backed up to S3 every 6 hours (via agent-lab infrastructure)
+- Logs to `/opt/agent-lab/logs/jarvis-{date}.log`
+- Auto-restart on failure
+- Non-root container user
+
+## Future Enhancements
+
+- Session summarization
+- Multi-agent coordination
+- Tool/function calling
+- Vector search for memory
+- Additional providers (Gemini, local models)
+- Webhook mode for Telegram (instead of polling)
+
+## See Also
+
+- [ARCHITECTURE.md](ARCHITECTURE.md) - Detailed architecture
+- [agent-lab-infra](https://github.com/reddcloudops/agent-lab-infra) - Infrastructure repo

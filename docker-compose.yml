@@ -1,9 +1,9 @@
 version: '3.8'
 
 services:
-  agent:
+  jarvis-core:
     build: .
-    container_name: agent-lab-agent
+    container_name: jarvis-core
     restart: unless-stopped
     ports:
       - "8000:8000"
@@ -20,3 +20,19 @@ services:
       timeout: 3s
       retries: 3
       start_period: 10s
+
+  jarvis-telegram:
+    build: .
+    container_name: jarvis-telegram
+    restart: unless-stopped
+    volumes:
+      - /opt/agent-lab/memory:/app/memory
+      - /opt/agent-lab/logs:/app/logs
+    env_file:
+      - /opt/agent-lab/config/.env
+    environment:
+      - PYTHONUNBUFFERED=1
+      - TELEGRAM_ENABLED=true
+    command: ["python", "-m", "jarvis.telegram_bot"]
+    depends_on:
+      - jarvis-core
